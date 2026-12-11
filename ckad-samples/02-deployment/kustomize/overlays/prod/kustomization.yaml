@@ -1,0 +1,23 @@
+# Overlay PROD: 3 replika, prefix "prod-", patch resource CPU/memory
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../../base
+
+namePrefix: prod-
+namespace: prod
+
+commonLabels:
+  env: prod
+
+replicas:
+  - name: web
+    count: 3
+
+patches:
+  - path: patch-resources.yaml
+
+images:
+  - name: nginx
+    newTag: "1.27"

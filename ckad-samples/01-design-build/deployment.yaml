@@ -1,0 +1,46 @@
+# =====================================================================
+# CKAD 01 - Deployment (workload stateless)
+# =====================================================================
+# Alur objek: Deployment -> ReplicaSet -> Pod
+# Deployment dipakai bila butuh banyak replika, rolling update, dan rollback.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  labels:
+    app: web
+spec:
+  replicas: 3
+
+  # selector WAJIB dan WAJIB cocok dengan template.metadata.labels.
+  # Bila tidak cocok, API server menolak: "selector does not match template labels".
+  selector:
+    matchLabels:
+      app: web
+
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.27
+          ports:
+            - name: http
+              containerPort: 80
+          resources:                # praktik baik: selalu isi requests dan limits
+            requests:
+              cpu: 100m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 128Mi
+---
+# Perintah cepat (imperative, dipakai saat ujian):
+#   kubectl create deployment web --image=nginx:1.27 --replicas=3
+#   kubectl scale deployment web --replicas=5
+#   kubectl set image deployment/web web=nginx:1.27-alpine
+#   kubectl rollout status deployment/web
+#   kubectl rollout history deployment/web
+#   kubectl rollout undo deployment/web

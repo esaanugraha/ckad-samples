@@ -1,0 +1,82 @@
+# =====================================================================
+# CKAD 01 - Volume: ephemeral dan persistent
+# =====================================================================
+# EPHEMERAL (hilang saat Pod dihapus):
+#   emptyDir   : folder kosong di node, untuk cache / sharing antar container
+#   hostPath   : folder node di-mount ke Pod (tidak portabel)
+#   configMap / secret / downwardAPI : file konfigurasi read-only
+#
+# PERSISTENT: PersistentVolume (PV) + PersistentVolumeClaim (PVC)
+#   PV  = disk yang disediakan admin atau StorageClass
+#   PVC = permintaan disk oleh Pod (Pod hanya menyebut PVC, bukan PV)
+---
+# ---------- 1. PV manual (static provisioning) ----------
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: pv-demo
+spec:
+  capacity:
+    storage: 1Gi
+  accessModes:
+    - ReadWriteOnce            # RWO | ReadOnlyMany (ROX) | ReadWriteMany (RWX)
+  persistentVolumeReclaimPolicy: Retain     # Retain | Delete
+  storageClassName: manual
+  hostPath:                    # untuk latihan; di cloud dipakai CSI driver
+    path: /mnt/data/pv-demo
+    type: DirectoryOrCreate
+---
+# ---------- 2. PVC ----------
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: pvc-demo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: manual     # harus sama dengan PV agar Bound
+  resources:
+    requests:
+      storage: 500Mi
+---
+# ---------- 3. Pod memakai PVC + emptyDir + configMap ----------
+apiVersion: v1
+kind: Pod
+metadata:
+  name: volume-demo
+spec:
+  containers:
+    - name: app
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "while true; do date >> /data/out.log; sleep 10; done"]
+      volumeMounts:
+        - name: persistent
+          mountPath: /data
+        - name: scratch
+          mountPath: /scratch
+        - name: app-config
+          mountPath: /etc/app
+          readOnly: true
+  volumes:
+    - name: persistent
+      persistentVolumeClaim:
+        claimName: pvc-demo
+    - name: scratch
+      emptyDir:
+        sizeLimit: 100Mi
+    - name: app-config
+      configMap:
+        name: app-config
+        items:
+          - key: app.properties
+            path: app.properties
+---
+# Perintah penting:
+#   kubectl get pv,pvc
+#   kubectl get storageclass
+#   kubectl describe pvc pvc-demo      # lihat event bila Pending
+#
+# Penyebab PVC Pending:
+#   - tidak ada PV dengan ukuran, accessMode, dan class yang cocok
+#   - StorageClass tidak ada atau provisioner-nya mati
+#   - minta RWX tapi disk hanya mendukung RWO

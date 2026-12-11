@@ -1,0 +1,22 @@
+# =====================================================================
+# CKAD 02 - Kustomize: BASE
+# =====================================================================
+# Kustomize mengubah YAML tanpa template. Aturan:
+#   - base         : manifest umum
+#   - overlays/xxx : variasi per environment (dev, prod)
+# Jalankan: kubectl apply -k overlays/dev
+# Lihat hasil tanpa apply: kubectl kustomize overlays/prod
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - deployment.yaml
+  - service.yaml
+
+# commonLabels menambahkan label ke semua resource (termasuk selector Pod)
+commonLabels:
+  app.kubernetes.io/part-of: demo
+
+images:                      # ganti image tanpa mengedit deployment.yaml
+  - name: nginx
+    newTag: "1.27"

@@ -1,0 +1,74 @@
+# =====================================================================
+# CKAD 02 - Canary deployment
+# =====================================================================
+# Ide: versi baru menerima SEBAGIAN kecil trafik, lalu porsinya dinaikkan.
+# Cara paling murah di CKAD: dua Deployment dengan label yang sama
+# (app: demo). Perbandingan jumlah replika menentukan porsi trafik.
+#   9 Pod stabil + 1 Pod canary  = sekitar 10% trafik ke canary
+---
+# ---------- Versi stabil ----------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-stable
+spec:
+  replicas: 9
+  selector:
+    matchLabels:
+      app: demo
+      track: stable
+  template:
+    metadata:
+      labels:
+        app: demo
+        track: stable
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.25
+          ports:
+            - containerPort: 80
+---
+# ---------- Versi canary ----------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-canary
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: demo
+      track: canary
+  template:
+    metadata:
+      labels:
+        app: demo
+        track: canary
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.27
+          ports:
+            - containerPort: 80
+---
+# ---------- Service memilih KEDUA versi ----------
+apiVersion: v1
+kind: Service
+metadata:
+  name: app-canary-svc
+spec:
+  selector:
+    app: demo          # hanya "app", tanpa "track" -> kedua Deployment masuk
+  ports:
+    - port: 80
+      targetPort: 80
+---
+# Menaikkan porsi canary:
+#   kubectl scale deployment/app-canary --replicas=3     # sekitar 25%
+#   kubectl scale deployment/app-canary --replicas=10    # 50%
+# Bila gagal, kembalikan: kubectl scale deployment/app-canary --replicas=0
+#
+# Cara yang lebih tepat (butuh Ingress controller yang mendukung canary):
+#   nginx.ingress.kubernetes.io/canary: "true"
+#   nginx.ingress.kubernetes.io/canary-weight: "10"

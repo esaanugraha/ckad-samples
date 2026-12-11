@@ -1,0 +1,76 @@
+# =====================================================================
+# CKAD 01 - Multi-container Pod patterns
+# =====================================================================
+# 1. init container : jalan dan selesai SEBELUM container utama jalan.
+#                     Dipakai untuk menunggu dependensi atau menyiapkan file.
+# 2. sidecar        : container pendamping yang jalan terus (log shipper).
+# 3. ambassador     : proxy lokal; container utama cukup panggil 127.0.0.1.
+# 4. adapter        : mengubah output aplikasi menjadi format lain (metrics).
+#
+# Semua container dalam satu Pod berbagi network (localhost) dan volumes.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: app-multicontainer
+  labels:
+    app: app-multicontainer
+spec:
+  initContainers:
+    # init 1: menunggu service lain siap
+    - name: wait-for-api
+      image: busybox:1.36
+      command:
+        - sh
+        - -c
+        - |
+          echo "menunggu api..."
+          until nc -z api-svc 8080; do sleep 2; done
+          echo "api siap"
+    # init 2: menyiapkan file config untuk container utama
+    - name: render-config
+      image: busybox:1.36
+      command: ["sh", "-c", "echo mode=production > /config/app.properties"]
+      volumeMounts:
+        - name: config
+          mountPath: /config
+
+  containers:
+    # container utama
+    - name: web
+      image: nginx:1.27
+      ports:
+        - containerPort: 80
+      volumeMounts:
+        - name: logs            # dibaca oleh sidecar
+          mountPath: /var/log/nginx
+        - name: config          # hasil init container
+          mountPath: /etc/app
+
+    # sidecar: mengirim log ke stdout
+    - name: log-shipper
+      image: busybox:1.36
+      command: ["/bin/sh", "-c", "tail -F /var/log/nginx/access.log"]
+      volumeMounts:
+        - name: logs
+          mountPath: /var/log/nginx
+
+    # ambassador: container utama cukup akses localhost:8080
+    - name: ambassador
+      image: alpine/socat:1.8.0.0
+      args: ["TCP-LISTEN:8080,fork,reuseaddr", "TCP:api.external.example:80"]
+
+  volumes:
+    - name: logs
+      emptyDir: {}
+    - name: config
+      emptyDir: {}
+  restartPolicy: Always
+---
+# Logika init container:
+#   - Bila init container gagal, Pod restart dan mengulang init (sesuai restartPolicy).
+#   - Selama init belum selesai, status Pod = Init:0/2, container utama belum jalan.
+#
+# Perintah penting:
+#   kubectl logs app-multicontainer -c log-shipper
+#   kubectl logs app-multicontainer -c web --previous
+#   kubectl exec -it app-multicontainer -c web -- sh

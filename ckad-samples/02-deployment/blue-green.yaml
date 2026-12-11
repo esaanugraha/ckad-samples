@@ -1,0 +1,77 @@
+# =====================================================================
+# CKAD 02 - Blue/Green deployment
+# =====================================================================
+# Ide: dua versi hidup bersamaan.
+#   blue  = versi lama (masih melayani)
+#   green = versi baru (sudah diuji, belum melayani)
+# Pergantian trafik = ubah selector Service dari "version: blue" ke "version: green".
+# Rollback = kembalikan selector. Pergantian terjadi seketika (0% / 100%).
+---
+# ---------- Versi LAMA ----------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-blue
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: demo
+      version: blue
+  template:
+    metadata:
+      labels:
+        app: demo
+        version: blue
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.25
+          ports:
+            - containerPort: 80
+---
+# ---------- Versi BARU ----------
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-green
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: demo
+      version: green
+  template:
+    metadata:
+      labels:
+        app: demo
+        version: green
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.27
+          ports:
+            - containerPort: 80
+---
+# ---------- Service: INI SAKLARNYA ----------
+apiVersion: v1
+kind: Service
+metadata:
+  name: app
+spec:
+  selector:
+    app: demo
+    version: blue      # ganti ke "green" untuk memindahkan seluruh trafik
+  ports:
+    - port: 80
+      targetPort: 80
+---
+# Langkah uji:
+#   kubectl apply -f blue-green.yaml
+#   kubectl port-forward svc/app 8080:80        # cek versi lama
+#   kubectl port-forward pod/$(kubectl get pod -l version=green -o name | head -1) 8081:80
+#   kubectl patch svc app -p '{"spec":{"selector":{"app":"demo","version":"green"}}}'
+#   kubectl rollout status deployment/app-green
+#
+# Catatan: label "app: demo" dipakai kedua Deployment, jadi SELALU tambah
+# "version" di selector Service. Tanpa itu trafik masuk ke dua versi sekaligus.
