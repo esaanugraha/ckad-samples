@@ -1,6 +1,0 @@
-apiVersion: v2
-name: mychart
-description: Contoh chart kecil untuk latihan CKAD
-type: application
-version: 0.1.0          # versi chart
-appVersion: "1.27"      # versi aplikasi (image)
